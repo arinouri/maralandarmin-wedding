@@ -1607,7 +1607,16 @@ async function makePdf(){
   await loadPdfLib();const L=window.PDFLib;const doc=await L.PDFDocument.load(bytes);const form=doc.getForm();
   const font=await doc.embedFont(L.StandardFonts.Helvetica);
   const clean=s=>String(s).replace(/[^\x20-\x7E -ÿ\n]/g,"");
-  for(const [f,v] of Object.entries(T)){try{const tf=form.getTextField(f);const ml=tf.getMaxLength();tf.setText(ml?clean(v).slice(0,ml):clean(v));tf.defaultUpdateAppearances(font);}catch(e){console.warn(f,e);}}
+  const page=doc.getPage(0);
+  /* tiny boxes (card expiry) are printed straight onto the page so every PDF viewer shows both digits */
+  const FLAT={"Month A":1,"Year A":1,"Month B":1,"Year B":1};
+  for(const [f,v] of Object.entries(T)){try{
+    const tf=form.getTextField(f);const ml=tf.getMaxLength();const txt=ml?clean(v).slice(0,ml):clean(v);
+    const w=tf.acroField.getWidgets()[0];const r=w.getRectangle();
+    if(!tf.isMultiline()){let size=10;while(size>6&&font.widthOfTextAtSize(txt,size)>r.width-6)size-=0.5;tf.acroField.setDefaultAppearance("/Helv "+size+" Tf 0 g");
+      if(FLAT[f]){if(txt){const tw=font.widthOfTextAtSize(txt,size);page.drawText(txt,{x:r.x+(r.width-tw)/2,y:r.y+3,size,font,color:L.rgb(0,0,0)});}for(const wd of tf.acroField.getWidgets()){const ref=doc.context.getObjectRef(wd.dict);if(ref)page.node.removeAnnot(ref);}form.acroForm.removeField(tf.acroField);continue;}}
+    tf.setText(txt);tf.defaultUpdateAppearances(font);
+  }catch(e){console.warn(f,e);}}
   for(const f of C){try{const cb=form.getCheckBox(f);for(const w of cb.acroField.getWidgets()){const on=w.getOnValue();if(on){w.setAppearanceState(on);cb.acroField.dict.set(L.PDFName.of("V"),on);}}}catch(e){console.warn(f,e);}}
   return new Blob([await doc.save({updateFieldAppearances:false})],{type:"application/pdf"});
 }
